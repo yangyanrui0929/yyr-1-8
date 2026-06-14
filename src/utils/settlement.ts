@@ -7,12 +7,14 @@ import type {
   StoryRecord,
   SettlementResult,
   Snack,
+  Invitation,
 } from '@/types'
 import { calcAvgTasteMatch } from './tasteMatch'
 import { calcAvgSeatView } from './seatView'
 import { calcStoryHeat } from './storyHeat'
 import { calcSerialExpect } from './serialExpect'
 import { calcBadReview, calcBadReviewGold } from './badReview'
+import { calcInvitationMatch, calcInvitationReputationEffect, calcInvitationEarningsBonus } from './invitationMatch'
 import { SEAT_PRICE_MULTIPLIER } from '@/data/seats'
 
 export function calcSettlement(
@@ -26,7 +28,8 @@ export function calcSettlement(
   lastStoryDay: Record<string, number>,
   storyScores: Record<string, number[]>,
   reputation: number,
-  snacks: Snack[]
+  snacks: Snack[],
+  invitation: Invitation | null
 ): SettlementResult {
   const audience = customers.filter((c) => c.seatId !== null)
   const audienceCount = audience.length
@@ -36,6 +39,7 @@ export function calcSettlement(
   const heat = calcStoryHeat(story, branch, history, reputation)
   const expect = calcSerialExpect(story.id, day, lastStoryDay, storyScores)
   const badReview = calcBadReview(customers, reputation)
+  const invitationMatch = calcInvitationMatch(story, branch, invitation)
 
   let baseEarnings = 0
   for (const c of audience) {
@@ -48,6 +52,8 @@ export function calcSettlement(
   const seatViewBonus = Math.round(baseEarnings * (view.value / 100) * 0.5)
   const storyHeatBonus = Math.round(baseEarnings * (heat.value / 100) * 0.7)
   const serialExpectBonus = Math.round(baseEarnings * (expect.value / 100) * 0.4)
+  const invitationBonus = calcInvitationEarningsBonus(invitationMatch.value, baseEarnings)
+  const invitationPenalty = invitationMatch.value < 0 ? Math.round(baseEarnings * (Math.abs(invitationMatch.value) / 100) * 0.25) : 0
 
   let tips = 0
   for (const c of audience) {
@@ -81,9 +87,11 @@ export function calcSettlement(
     seatViewBonus +
     storyHeatBonus +
     serialExpectBonus +
+    invitationBonus +
     tips +
     snackRevenue -
-    badReviewPenalty
+    badReviewPenalty -
+    invitationPenalty
 
   const avgSatisfaction =
     audience.length > 0
@@ -93,7 +101,8 @@ export function calcSettlement(
   const satisfactionDelta = Math.round((avgSatisfaction - 50) * 0.15)
   const heatDelta = Math.round((heat.value - 50) * 0.1)
   const badReviewDelta = -badReview.value
-  const reputationDelta = satisfactionDelta + heatDelta + badReviewDelta
+  const invitationRepDelta = calcInvitationReputationEffect(invitationMatch.value)
+  const reputationDelta = satisfactionDelta + heatDelta + badReviewDelta + invitationRepDelta
 
   return {
     day,
@@ -103,11 +112,14 @@ export function calcSettlement(
     seatViewBonus,
     storyHeatBonus,
     serialExpectBonus,
+    invitationBonus,
+    invitationPenalty,
     badReviewPenalty,
     tips,
     snackRevenue,
     totalEarnings,
     reputationDelta,
     avgSatisfaction,
+    invitationMatchValue: invitationMatch.value,
   }
 }

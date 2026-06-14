@@ -5,6 +5,7 @@ import TeaShop from '@/components/TeaShop'
 import SeatGrid from '@/components/SeatGrid'
 import Renovation from '@/components/Renovation'
 import Ledger from '@/components/Ledger'
+import InvitationPanel from '@/components/InvitationPanel'
 import { useGameStore } from '@/store/useGameStore'
 
 export default function DayPhase() {
@@ -48,6 +49,7 @@ export default function DayPhase() {
 
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
           <div className="space-y-6">
+            <InvitationPanel />
             <TeaShop />
             <Renovation />
           </div>

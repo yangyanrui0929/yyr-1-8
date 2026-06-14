@@ -20,8 +20,10 @@ import { initSnacks } from '@/data/snacks'
 import { initSeats } from '@/data/seats'
 import { initRenovations, getUpgradeCost } from '@/data/renovations'
 import { INTERRUPTIONS } from '@/data/interruptions'
-import { generateRandomCustomers } from '@/data/customers'
+import { generateRandomCustomers, generateCustomersByInvitation } from '@/data/customers'
 import { calcSettlement } from '@/utils/settlement'
+import { getLocationData } from '@/data/invitations'
+import type { InvitationLocation, InvitationTone } from '@/types'
 
 const WEATHERS: Weather[] = ['晴', '晴', '晴', '云', '云', '雨', '雪']
 
@@ -67,12 +69,15 @@ const initialState: GameState = {
   storyScores: {},
   isSettlement: false,
   lastSettlement: null,
+  invitation: null,
+  invitationUsed: false,
 }
 
 interface GameActions {
   buySnack: (snackId: string, qty: number) => void
   moveSeat: (seatId: number, x: number, y: number) => void
   upgradeRenovation: (renoId: string) => void
+  sendInvitation: (location: InvitationLocation, tone: InvitationTone) => void
   switchToNight: () => void
   selectStory: (storyId: string, branchId: string) => void
   startPerformance: () => void
@@ -145,6 +150,24 @@ export const useGameStore = create<GameState & GameActions>()(
         get().addLedgerRecord('支出', '装修升级', cost, `升级${reno.name}至${reno.level + 1}级`)
       },
 
+      sendInvitation: (location: InvitationLocation, tone: InvitationTone) => {
+        const state = get()
+        const locationData = getLocationData(location)
+        if (!locationData) return
+        if (state.gold < locationData.cost) return
+        if (state.invitation) return
+
+        set((s) => ({
+          gold: s.gold - locationData.cost,
+          invitation: {
+            location,
+            tone,
+            sentDay: s.day,
+          },
+        }))
+        get().addLedgerRecord('支出', '请帖投放', locationData.cost, `送往${location}，文风「${tone}」`)
+      },
+
       switchToNight: () => {
         const state = get()
         const weather = state.weather
@@ -155,7 +178,12 @@ export const useGameStore = create<GameState & GameActions>()(
         if (state.reputation > 50) customerCount += 2
         if (state.reputation > 80) customerCount += 2
 
-        const customers = generateRandomCustomers(customerCount)
+        let customers
+        if (state.invitation && !state.invitationUsed) {
+          customers = generateCustomersByInvitation(customerCount, state.invitation)
+        } else {
+          customers = generateRandomCustomers(customerCount)
+        }
         const seats = [...state.seats].map((s) => ({ ...s, occupied: false }))
         const sortedSeats = [...seats].sort((a, b) => {
           const order: Record<Seat['tier'], number> = { 贵宾: 0, 雅座: 1, 普通: 2 }
@@ -180,6 +208,7 @@ export const useGameStore = create<GameState & GameActions>()(
           storyProgress: 0,
           performanceActive: false,
           currentInterruption: null,
+          invitationUsed: state.invitation ? true : false,
         })
       },
 
@@ -290,7 +319,8 @@ export const useGameStore = create<GameState & GameActions>()(
           state.lastStoryDay,
           state.storyScores,
           state.reputation,
-          state.snacks
+          state.snacks,
+          state.invitation
         )
 
         const storyRecord: StoryRecord = {
@@ -346,6 +376,36 @@ export const useGameStore = create<GameState & GameActions>()(
           get().addLedgerRecord('收入', '茶点售卖', result.snackRevenue, '消费茶点')
         if (result.badReviewPenalty > 0)
           get().addLedgerRecord('支出', '差评损失', result.badReviewPenalty, '客人不满索赔')
+        if (result.invitationBonus > 0)
+          get().addLedgerRecord('收入', '请帖效应', result.invitationBonus, '请帖文案对味')
+        if (result.invitationPenalty > 0)
+          get().addLedgerRecord('支出', '请帖反噬', result.invitationPenalty, '请帖文案与故事不合')
+
+        if (state.invitation && result.invitationMatchValue < -20) {
+          set((s) => ({
+            reputationHistory: [
+              ...s.reputationHistory,
+              {
+                day: s.day,
+                value: s.reputation,
+                delta: Math.round(result.invitationMatchValue * 0.15),
+                reason: '请帖文案与夜场故事不合，口碑受损',
+              },
+            ],
+          }))
+        } else if (state.invitation && result.invitationMatchValue > 30) {
+          set((s) => ({
+            reputationHistory: [
+              ...s.reputationHistory,
+              {
+                day: s.day,
+                value: s.reputation,
+                delta: Math.round(result.invitationMatchValue * 0.1),
+                reason: '请帖文案与夜场故事相得益彰，口碑提升',
+              },
+            ],
+          }))
+        }
       },
 
       nextDay: () => {
@@ -362,6 +422,8 @@ export const useGameStore = create<GameState & GameActions>()(
           currentInterruption: null,
           isSettlement: false,
           seats: s.seats.map((seat) => ({ ...seat, occupied: false })),
+          invitation: null,
+          invitationUsed: false,
         }))
       },
 

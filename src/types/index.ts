@@ -57,6 +57,36 @@ export interface Story {
 
 export type CustomerType = '书生' | '商贾' | '妇人' | '江湖人' | '官员' | '平民'
 
+export type InvitationLocation = '书院' | '镖局' | '绣坊' | '码头' | '衙门'
+export type InvitationTone = '雅' | '奇' | '烈' | '讽'
+
+export interface InvitationLocationData {
+  id: InvitationLocation
+  name: string
+  description: string
+  emoji: string
+  cost: number
+  customerTypeWeights: Record<CustomerType, number>
+  wealthModifier: number
+  generosityModifier: number
+  preferredTags: string[]
+}
+
+export interface InvitationToneData {
+  id: InvitationTone
+  name: string
+  description: string
+  emoji: string
+  matchingTags: string[]
+  conflictingTags: string[]
+}
+
+export interface Invitation {
+  location: InvitationLocation
+  tone: InvitationTone
+  sentDay: number
+}
+
 export interface CustomerTemplate {
   type: CustomerType
   name: string
@@ -148,6 +178,8 @@ export interface GameState {
   storyScores: Record<string, number[]>
   isSettlement: boolean
   lastSettlement: SettlementResult | null
+  invitation: Invitation | null
+  invitationUsed: boolean
 }
 
 export interface SettlementResult {
@@ -158,12 +190,15 @@ export interface SettlementResult {
   seatViewBonus: number
   storyHeatBonus: number
   serialExpectBonus: number
+  invitationBonus: number
+  invitationPenalty: number
   badReviewPenalty: number
   tips: number
   snackRevenue: number
   totalEarnings: number
   reputationDelta: number
   avgSatisfaction: number
+  invitationMatchValue: number
 }
 
 export interface CalcResult {
